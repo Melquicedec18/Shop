@@ -591,7 +591,7 @@
     async function callGemini(payload) {
       const apiKey = getApiKey();
       if (!apiKey) throw new Error('No hay API Key de Gemini configurada.');
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
       const delays = [1000, 2000, 4000];
       let lastErr = null;
       for (let attempt = 0; attempt <= delays.length; attempt++) {
