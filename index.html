@@ -1,0 +1,1443 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cute shop — Escáner de Precios por Foto</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- JSZip CDN para descomprimir .ZIP de WhatsApp en el navegador -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            cute: {
+              bg: '#FFF6F9',
+              card: '#FFFFFF',
+              pink: '#FF7FA5',
+              pinkDark: '#E64D7C',
+              pinkLight: '#FFE4EE',
+              lavender: '#EDE4FF',
+              lavenderDark: '#6D48C7',
+              mint: '#D1FAE5',
+              mintDark: '#047857',
+              text: '#2B2135',
+              muted: '#786B84',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #FFF6F9;
+      color: #2B2135;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+    .soft-shadow {
+      box-shadow: 0 10px 28px -10px rgba(230, 77, 124, 0.16);
+    }
+    .fade-in {
+      animation: fadeIn 0.22s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="font-sans min-h-screen flex flex-col">
+
+  <!-- =====================================================================
+       ENCABEZADO SUPERIOR
+       ===================================================================== -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-pink-100">
+    <div class="w-full max-w-md mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 shrink-0 rounded-2xl bg-gradient-to-br from-pink-400 to-rose-500 flex items-center justify-center text-white shadow-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base font-extrabold leading-tight text-cute-text truncate">Cute shop</h1>
+          <p class="text-[11px] font-medium text-cute-muted truncate">Escáner de Precios por Foto</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="catalogCountBadge" class="text-[11px] font-bold bg-cute-pinkLight text-cute-pinkDark px-2.5 py-1.5 rounded-full whitespace-nowrap">
+          0 prod.
+        </span>
+        <button id="openSettingsBtn" type="button" title="Configurar Gemini API Key" aria-label="Configuración" class="w-9 h-9 rounded-full bg-cute-lavender text-cute-lavenderDark flex items-center justify-center hover:opacity-90 active:scale-95 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Notificaciones tipo Toast (sin alert()) -->
+  <div id="toastContainer" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-sm pointer-events-none flex flex-col gap-2"></div>
+
+  <!-- =====================================================================
+       CONTENIDO PRINCIPAL (UNA SOLA COLUMNA LIMPIA)
+       ===================================================================== -->
+  <main class="flex-1 w-full max-w-md mx-auto px-4 pt-4 pb-28">
+
+    <!-- -------------------------------------------------------------------
+         PESTAÑA 1: ESCÁNER
+         ------------------------------------------------------------------- -->
+    <section id="tabScanner" class="fade-in flex flex-col gap-4">
+
+      <!-- Tarjeta de Cámara / Escáner -->
+      <div class="bg-white rounded-3xl p-4 soft-shadow border border-pink-100 flex flex-col gap-3">
+        <div class="text-center">
+          <h2 class="text-base font-bold text-cute-text">¿Cuánto cuesta este producto?</h2>
+          <p class="text-xs text-cute-muted mt-0.5">Toma una foto o elígela de tu galería para buscar su precio.</p>
+        </div>
+
+        <!-- Vista previa de la foto -->
+        <div class="relative w-full aspect-[4/3] rounded-2xl bg-pink-50/70 border-2 border-dashed border-pink-200 flex flex-col items-center justify-center overflow-hidden">
+          <div id="previewPlaceholder" class="flex flex-col items-center justify-center p-4 text-center">
+            <div class="w-12 h-12 rounded-2xl bg-white flex items-center justify-center text-pink-400 shadow-sm mb-2">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                <circle cx="12" cy="13" r="3" />
+              </svg>
+            </div>
+            <p class="text-sm font-semibold text-cute-text">Ninguna foto seleccionada</p>
+            <p class="text-[11px] text-cute-muted mt-0.5">Procura tomarla con buena luz</p>
+          </div>
+          <img id="previewImage" src="" alt="Vista previa del producto" class="hidden w-full h-full object-cover" />
+          <button id="clearImageBtn" type="button" aria-label="Quitar foto" class="hidden absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center active:scale-95 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Inputs reales de Cámara y Galería (etiquetas nativas) -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <label class="w-full py-3 px-2 rounded-2xl bg-cute-pinkLight text-cute-pinkDark font-bold text-sm flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition text-center">
+            <input type="file" id="cameraInput" accept="image/*" capture="environment" class="sr-only" />
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+              <circle cx="12" cy="13" r="3" />
+            </svg>
+            <span>Tomar foto</span>
+          </label>
+
+          <label class="w-full py-3 px-2 rounded-2xl bg-cute-lavender text-cute-lavenderDark font-bold text-sm flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition text-center">
+            <input type="file" id="galleryInput" accept="image/*" class="sr-only" />
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            <span>Galería</span>
+          </label>
+        </div>
+
+        <!-- Botón principal de búsqueda con IA -->
+        <button id="searchPriceBtn" type="button" disabled class="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-pink-400 to-rose-500 text-white font-bold text-sm shadow-md shadow-pink-200 disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.98] transition flex items-center justify-center gap-2">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 100-15 7.5 7.5 0 000 15z" />
+          </svg>
+          <span id="searchPriceBtnText">Buscar precio con IA</span>
+        </button>
+      </div>
+
+      <!-- Indicador de carga del escáner -->
+      <div id="loadingCard" class="hidden bg-white rounded-3xl p-5 soft-shadow border border-pink-100 text-center">
+        <div class="w-9 h-9 border-4 border-pink-200 border-t-pink-500 rounded-full animate-spin mx-auto mb-2.5"></div>
+        <p class="text-sm font-bold text-cute-text">Analizando foto con Gemini...</p>
+        <p class="text-xs text-cute-muted mt-0.5">Comparando con tu catálogo guardado en IndexedDB.</p>
+      </div>
+
+      <!-- Tarjeta de resultado del escáner -->
+      <div id="resultCard" class="hidden bg-white rounded-3xl p-5 soft-shadow border border-pink-100 fade-in"></div>
+
+      <!-- =================================================================
+           TARJETA IMPORTAR CATÁLOGO DE WHATSAPP (VERTICAL, LIMPIA, SIN COLUMNAS)
+           ================================================================= -->
+      <section class="bg-cute-pinkLight/70 rounded-3xl p-4 soft-shadow border border-pink-200 flex flex-col gap-3">
+        <div class="flex flex-col gap-0.5">
+          <h2 class="text-base font-extrabold text-cute-pinkDark">Importar catálogo de WhatsApp</h2>
+          <p class="text-xs text-cute-text/80 leading-relaxed">
+            Sube el archivo <strong>.ZIP</strong> exportado de tu grupo (o el <strong>.txt</strong> junto con las fotos) y la app extraerá nombres, precios y fotos automáticamente.
+          </p>
+        </div>
+
+        <!-- (a) Botón nativo estilizado para subir archivo .ZIP -->
+        <div class="flex flex-col gap-1.5">
+          <label for="waZipInput" class="text-xs font-bold text-cute-text">
+            1. Subir archivo .ZIP de WhatsApp
+          </label>
+          <input
+            type="file"
+            id="waZipInput"
+            accept=".zip,application/zip,*/*"
+            class="block w-full text-xs text-cute-muted bg-white border border-emerald-200 rounded-2xl p-1.5 cursor-pointer file:mr-3 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-gradient-to-r file:from-emerald-500 file:to-teal-500 file:text-white file:cursor-pointer"
+          />
+        </div>
+
+        <!-- (b) Input secundario más discreto debajo para archivos sueltos -->
+        <div class="flex flex-col gap-1">
+          <label for="waMultiInput" class="text-[11px] font-semibold text-cute-muted">
+            O subir archivos sueltos (.txt + fotos)
+          </label>
+          <input
+            type="file"
+            id="waMultiInput"
+            multiple
+            accept=".txt,image/*,*/*"
+            class="block w-full text-[11px] text-cute-muted bg-white/90 border border-pink-200 rounded-xl p-1 cursor-pointer file:mr-2.5 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-[11px] file:font-semibold file:bg-cute-lavender file:text-cute-lavenderDark file:cursor-pointer"
+          />
+        </div>
+
+        <!-- (c) Caja de estado / consola visual (siempre se muestra al elegir archivo) -->
+        <div id="waConsoleCard" class="hidden bg-slate-900 text-slate-100 rounded-2xl p-3 border border-slate-700 flex flex-col gap-2">
+          <div class="flex items-center justify-between border-b border-slate-700 pb-1.5">
+            <span class="text-[11px] font-bold text-emerald-400 uppercase tracking-wide">Estado de importación</span>
+            <button id="clearConsoleBtn" type="button" class="text-[11px] font-semibold text-slate-400 hover:text-white transition">
+              Limpiar
+            </button>
+          </div>
+          <div id="waConsoleLog" class="text-[11px] font-mono leading-relaxed max-h-44 overflow-y-auto flex flex-col gap-1 break-words"></div>
+
+          <!-- Barra de progreso -->
+          <div id="waProgressWrapper" class="hidden flex flex-col gap-1 pt-1">
+            <div class="flex items-center justify-between text-[11px] font-bold">
+              <span id="waProgressLabel" class="text-emerald-300 truncate pr-2">Procesando...</span>
+              <span id="waProgressPct" class="text-slate-300 shrink-0">0%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-700 rounded-full overflow-hidden">
+              <div id="waProgressBar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-400 transition-all duration-200" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- (d) Opciones de extracción según si hay API Key o no -->
+          <div id="waActionChoices" class="hidden pt-2 border-t border-slate-700 flex flex-col gap-2">
+            <p id="waActionHint" class="text-[11px] text-amber-300 leading-snug"></p>
+            <button id="runAiExtractBtn" type="button" class="hidden w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-pink-400 to-rose-500 text-white font-bold text-xs active:scale-[0.98] transition">
+              Extraer con IA (Gemini)
+            </button>
+            <button id="runLocalExtractBtn" type="button" class="w-full py-2.5 px-3 rounded-xl bg-emerald-400 text-slate-950 font-bold text-xs active:scale-[0.98] transition">
+              Extraer rápido sin IA
+            </button>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- -------------------------------------------------------------------
+         PESTAÑA 2: CATÁLOGO
+         ------------------------------------------------------------------- -->
+    <section id="tabCatalog" class="hidden fade-in flex flex-col gap-4">
+
+      <!-- Controles superiores del catálogo -->
+      <div class="bg-white rounded-3xl p-4 soft-shadow border border-pink-100 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-base font-extrabold text-cute-text">Mi Catálogo</h2>
+          <button id="openAddModalBtn" type="button" class="py-2 px-3 rounded-xl bg-gradient-to-r from-pink-400 to-rose-500 text-white font-bold text-xs shadow-sm active:scale-95 transition">
+            + Agregar producto
+          </button>
+        </div>
+
+        <!-- Buscador -->
+        <div class="relative">
+          <svg class="w-4 h-4 text-cute-muted absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 100-15 7.5 7.5 0 000 15z" />
+          </svg>
+          <input id="catalogSearchInput" type="search" placeholder="Buscar por nombre, categoría o texto..." class="w-full pl-10 pr-3 py-2.5 rounded-2xl bg-pink-50/60 border border-pink-100 text-sm focus:outline-none focus:ring-2 focus:ring-pink-300" />
+        </div>
+
+        <!-- Botones Exportar / Importar JSON / Vaciar -->
+        <div class="flex flex-col gap-2 pt-1">
+          <div class="grid grid-cols-2 gap-2">
+            <button id="exportJsonBtn" type="button" class="py-2.5 px-2 rounded-xl bg-cute-mint text-cute-mintDark font-bold text-xs active:scale-95 transition">
+              Exportar JSON
+            </button>
+            <label class="py-2.5 px-2 rounded-xl bg-cute-lavender text-cute-lavenderDark font-bold text-xs text-center cursor-pointer active:scale-95 transition">
+              <input type="file" id="importJsonInput" accept=".json,application/json,*/*" class="sr-only" />
+              Importar JSON
+            </label>
+          </div>
+          <button id="clearCatalogBtn" type="button" class="w-full py-2 px-3 rounded-xl bg-rose-50 text-rose-600 border border-rose-100 font-semibold text-xs active:scale-95 transition">
+            Vaciar catálogo
+          </button>
+        </div>
+      </div>
+
+      <!-- Lista de productos -->
+      <div id="catalogList" class="flex flex-col gap-3"></div>
+    </section>
+
+  </main>
+
+  <!-- =====================================================================
+       BARRA DE NAVEGACIÓN INFERIOR FIJA (2 PESTAÑAS)
+       ===================================================================== -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-pink-100">
+    <div class="w-full max-w-md mx-auto grid grid-cols-2 h-16">
+      <button id="navScannerBtn" type="button" class="flex flex-col items-center justify-center gap-0.5 text-cute-pinkDark font-bold text-xs transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+          <circle cx="12" cy="13" r="3" />
+        </svg>
+        <span>Escáner</span>
+      </button>
+      <button id="navCatalogBtn" type="button" class="flex flex-col items-center justify-center gap-0.5 text-cute-muted font-semibold text-xs transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
+        </svg>
+        <span>Catálogo</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- =====================================================================
+       MODAL: CONFIGURACIÓN (GEMINI API KEY EN LOCALSTORAGE)
+       ===================================================================== -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl p-5 shadow-xl fade-in flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-cute-text">Configuración</h3>
+        <button id="closeSettingsBtn" type="button" aria-label="Cerrar" class="w-8 h-8 rounded-full bg-gray-100 text-gray-600 flex items-center justify-center">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <p class="text-xs text-cute-muted leading-relaxed">
+        Ingresa tu <strong>Gemini API Key</strong> para usar el escáner por foto con IA y la extracción inteligente del chat. Se guarda únicamente en tu navegador (<code>localStorage</code>).
+      </p>
+      <div class="flex flex-col gap-1">
+        <label for="apiKeyInput" class="text-xs font-bold text-cute-text">Gemini API Key</label>
+        <input id="apiKeyInput" type="password" placeholder="AIza..." class="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-pink-300" />
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button id="clearApiKeyBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-semibold text-xs">
+          Borrar clave
+        </button>
+        <button id="saveApiKeyBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-pink-400 to-rose-500 text-white font-bold text-xs">
+          Guardar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL: AGREGAR / EDITAR PRODUCTO
+       ===================================================================== -->
+  <div id="productModal" class="hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <form id="productForm" class="bg-white w-full max-w-sm rounded-3xl p-5 shadow-xl fade-in flex flex-col gap-3 my-auto">
+      <div class="flex items-center justify-between">
+        <h3 id="modalTitle" class="text-base font-extrabold text-cute-text">Agregar Producto</h3>
+        <button id="closeModalBtn" type="button" aria-label="Cerrar" class="w-8 h-8 rounded-full bg-gray-100 text-gray-600 flex items-center justify-center">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <input type="hidden" id="productId" />
+
+      <!-- Foto de referencia opcional -->
+      <div class="flex items-center gap-3">
+        <div class="w-16 h-16 shrink-0 rounded-2xl bg-pink-50 border border-pink-100 overflow-hidden flex items-center justify-center">
+          <img id="productFormImgPreview" src="" alt="Miniatura" class="hidden w-full h-full object-cover" />
+          <span id="productFormImgPlaceholder" class="text-[10px] font-semibold text-pink-300 text-center px-1">Sin foto</span>
+        </div>
+        <div class="flex flex-col gap-1.5 min-w-0 flex-1">
+          <label class="py-2 px-3 rounded-xl bg-cute-lavender text-cute-lavenderDark font-bold text-xs text-center cursor-pointer">
+            <input type="file" id="productFormImgInput" accept="image/*" class="sr-only" />
+            Elegir foto
+          </label>
+          <button id="removeProductImgBtn" type="button" class="hidden py-1.5 px-3 rounded-xl bg-rose-50 text-rose-600 font-semibold text-[11px]">
+            Quitar foto
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <label for="productName" class="text-xs font-bold text-cute-text">Nombre *</label>
+        <input id="productName" type="text" required placeholder="Ej. Bolsa de peluche rosa" class="w-full px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-pink-300" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <div class="flex flex-col gap-1">
+          <label for="productPrice" class="text-xs font-bold text-cute-text">Precio (MXN) *</label>
+          <input id="productPrice" type="number" step="0.01" min="0" required placeholder="250" class="w-full px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-pink-300" />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label for="productCategory" class="text-xs font-bold text-cute-text">Categoría *</label>
+          <select id="productCategory" class="w-full px-2.5 py-2 rounded-xl bg-gray-50 border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-pink-300">
+            <option value="Ropa">Ropa</option>
+            <option value="Bolsas">Bolsas</option>
+            <option value="Accesorios">Accesorios</option>
+            <option value="Papelería">Papelería</option>
+            <option value="Otros">Otros</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <label for="productDescription" class="text-xs font-bold text-cute-text">Descripción</label>
+        <textarea id="productDescription" rows="2" placeholder="Color, material, tamaño o palabras clave..." class="w-full px-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-pink-300"></textarea>
+      </div>
+
+      <div class="flex gap-2 pt-1">
+        <button id="cancelModalBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-semibold text-xs">
+          Cancelar
+        </button>
+        <button type="submit" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-pink-400 to-rose-500 text-white font-bold text-xs">
+          Guardar
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- =====================================================================
+       MODAL: CONFIRMACIÓN GENÉRICA (ELIMINAR / VACIAR)
+       ===================================================================== -->
+  <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-xs rounded-3xl p-5 text-center shadow-xl fade-in flex flex-col gap-3">
+      <h3 id="confirmTitle" class="text-base font-extrabold text-cute-text">¿Confirmar?</h3>
+      <p id="confirmMessage" class="text-xs text-cute-muted leading-relaxed"></p>
+      <div class="flex gap-2 pt-1">
+        <button id="confirmCancelBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-gray-100 text-gray-700 font-semibold text-xs">Cancelar</button>
+        <button id="confirmOkBtn" type="button" class="flex-1 py-2.5 rounded-xl bg-rose-500 text-white font-bold text-xs">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // CONSTANTES, ESTADO GLOBAL E INDEXEDDB
+    // =========================================================================
+    const DB_NAME = 'CuteShopCatalogDB';
+    const DB_VERSION = 1;
+    const STORE_NAME = 'products';
+    const API_KEY_STORAGE = 'cute_shop_gemini_api_key';
+
+    let db = null;
+    let products = [];
+    let currentImageBase64 = null;
+    let currentImageMime = 'image/jpeg';
+    let formImageData = null;
+    let pendingImportData = null; // { text, imageLookupMap }
+    let confirmAction = null;
+
+    // Utilidades generales
+    function getApiKey() {
+      try {
+        return (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, (m) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function formatPrice(val) {
+      const n = Number(val) || 0;
+      return '$' + n.toLocaleString('es-MX', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+    }
+
+    function formatBytes(bytes) {
+      if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function getBaseName(pathStr) {
+      return String(pathStr || '').trim().split(/[/\\]/).pop().toLowerCase();
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const style =
+        type === 'success' ? 'bg-emerald-600 text-white' :
+        type === 'error' ? 'bg-rose-600 text-white' :
+        'bg-slate-800 text-white';
+      el.className = `${style} text-xs font-semibold px-4 py-2.5 rounded-2xl shadow-lg text-center fade-in`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s';
+        setTimeout(() => el.remove(), 260);
+      }, 3200);
+    }
+
+    // Comprimir imagen en canvas (máx 450px)
+    function compressImageBlob(blob, maxDim = 450, quality = 0.72) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error('No se pudo leer la imagen'));
+        };
+        img.src = url;
+      });
+    }
+
+    // IndexedDB CRUD
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          return reject(new Error('IndexedDB no disponible en este navegador.'));
+        }
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const d = e.target.result;
+          if (!d.objectStoreNames.contains(STORE_NAME)) {
+            d.createObjectStore(STORE_NAME, { keyPath: 'id' });
+          }
+        };
+        req.onsuccess = (e) => resolve(e.target.result);
+        req.onerror = (e) => reject(e.target.error || new Error('Error abriendo IndexedDB'));
+      });
+    }
+
+    function dbGetAll() {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbPut(item) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(item);
+        tx.oncomplete = () => resolve(item);
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function dbPutMany(list) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        list.forEach(item => store.put(item));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function dbDelete(id) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function dbClear() {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    // Llamada a Gemini API con reintentos (exponential backoff)
+    async function callGemini(payload) {
+      const apiKey = getApiKey();
+      if (!apiKey) throw new Error('No hay API Key de Gemini configurada.');
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const delays = [1000, 2000, 4000];
+      let lastErr = null;
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) {
+            const errText = await res.text().catch(() => '');
+            throw new Error(`HTTP ${res.status}: ${errText.slice(0, 140)}`);
+          }
+          return await res.json();
+        } catch (err) {
+          lastErr = err;
+          if (attempt < delays.length) {
+            await new Promise(r => setTimeout(r, delays[attempt]));
+          }
+        }
+      }
+      throw lastErr || new Error('Fallo al contactar Gemini API.');
+    }
+
+    // =========================================================================
+    // NAVEGACIÓN DE PESTAÑAS
+    // =========================================================================
+    const tabScanner = document.getElementById('tabScanner');
+    const tabCatalog = document.getElementById('tabCatalog');
+    const navScannerBtn = document.getElementById('navScannerBtn');
+    const navCatalogBtn = document.getElementById('navCatalogBtn');
+
+    function switchTab(tab) {
+      if (tab === 'catalog') {
+        tabScanner.classList.add('hidden');
+        tabCatalog.classList.remove('hidden');
+        navCatalogBtn.classList.replace('text-cute-muted', 'text-cute-pinkDark');
+        navCatalogBtn.classList.replace('font-semibold', 'font-bold');
+        navScannerBtn.classList.replace('text-cute-pinkDark', 'text-cute-muted');
+        navScannerBtn.classList.replace('font-bold', 'font-semibold');
+      } else {
+        tabCatalog.classList.add('hidden');
+        tabScanner.classList.remove('hidden');
+        navScannerBtn.classList.replace('text-cute-muted', 'text-cute-pinkDark');
+        navScannerBtn.classList.replace('font-semibold', 'font-bold');
+        navCatalogBtn.classList.replace('text-cute-pinkDark', 'text-cute-muted');
+        navCatalogBtn.classList.replace('font-bold', 'font-semibold');
+      }
+    }
+
+    navScannerBtn.addEventListener('click', () => switchTab('scanner'));
+    navCatalogBtn.addEventListener('click', () => switchTab('catalog'));
+
+    // =========================================================================
+    // MODAL DE CONFIGURACIÓN (API KEY)
+    // =========================================================================
+    const settingsModal = document.getElementById('settingsModal');
+    const apiKeyInput = document.getElementById('apiKeyInput');
+
+    document.getElementById('openSettingsBtn').addEventListener('click', () => {
+      apiKeyInput.value = getApiKey();
+      settingsModal.classList.remove('hidden');
+    });
+    document.getElementById('closeSettingsBtn').addEventListener('click', () => {
+      settingsModal.classList.add('hidden');
+    });
+    document.getElementById('saveApiKeyBtn').addEventListener('click', () => {
+      const val = apiKeyInput.value.trim();
+      try {
+        if (val) {
+          localStorage.setItem(API_KEY_STORAGE, val);
+          showToast('API Key guardada correctamente.', 'success');
+        } else {
+          localStorage.removeItem(API_KEY_STORAGE);
+          showToast('API Key eliminada.', 'info');
+        }
+      } catch (e) {
+        showToast('No se pudo guardar en localStorage.', 'error');
+      }
+      settingsModal.classList.add('hidden');
+      if (pendingImportData) showExtractionChoices();
+    });
+    document.getElementById('clearApiKeyBtn').addEventListener('click', () => {
+      apiKeyInput.value = '';
+      try { localStorage.removeItem(API_KEY_STORAGE); } catch (e) {}
+      showToast('API Key borrada.', 'info');
+      settingsModal.classList.add('hidden');
+      if (pendingImportData) showExtractionChoices();
+    });
+
+    // =========================================================================
+    // ESCÁNER POR FOTO (CÁMARA / GALERÍA + GEMINI)
+    // =========================================================================
+    const cameraInput = document.getElementById('cameraInput');
+    const galleryInput = document.getElementById('galleryInput');
+    const previewPlaceholder = document.getElementById('previewPlaceholder');
+    const previewImage = document.getElementById('previewImage');
+    const clearImageBtn = document.getElementById('clearImageBtn');
+    const searchPriceBtn = document.getElementById('searchPriceBtn');
+    const loadingCard = document.getElementById('loadingCard');
+    const resultCard = document.getElementById('resultCard');
+
+    function handleScanImageSelect(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        showToast('Selecciona un archivo de imagen válido.', 'error');
+        return;
+      }
+      currentImageMime = file.type || 'image/jpeg';
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const dataUrl = ev.target.result;
+        previewImage.src = dataUrl;
+        previewImage.classList.remove('hidden');
+        previewPlaceholder.classList.add('hidden');
+        clearImageBtn.classList.remove('hidden');
+        currentImageBase64 = dataUrl.split(',')[1];
+        searchPriceBtn.disabled = false;
+        resultCard.classList.add('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    cameraInput.addEventListener('change', handleScanImageSelect);
+    galleryInput.addEventListener('change', handleScanImageSelect);
+
+    clearImageBtn.addEventListener('click', () => {
+      currentImageBase64 = null;
+      previewImage.src = '';
+      previewImage.classList.add('hidden');
+      previewPlaceholder.classList.remove('hidden');
+      clearImageBtn.classList.add('hidden');
+      cameraInput.value = '';
+      galleryInput.value = '';
+      searchPriceBtn.disabled = true;
+      resultCard.classList.add('hidden');
+    });
+
+    searchPriceBtn.addEventListener('click', async () => {
+      if (!currentImageBase64) return;
+      if (products.length === 0) {
+        showToast('Tu catálogo está vacío. Importa tu ZIP o agrega productos.', 'error');
+        return;
+      }
+      if (!getApiKey()) {
+        showToast('Configura tu Gemini API Key en el engrane de arriba.', 'info');
+        apiKeyInput.value = '';
+        settingsModal.classList.remove('hidden');
+        return;
+      }
+
+      searchPriceBtn.disabled = true;
+      loadingCard.classList.remove('hidden');
+      resultCard.classList.add('hidden');
+
+      const catalogSummary = products.slice(0, 120).map(p => ({
+        id: p.id,
+        nombre: p.name,
+        precio: p.price,
+        categoria: p.category,
+        descripcion: p.description
+      }));
+
+      const payload = {
+        contents: [{
+          role: 'user',
+          parts: [
+            {
+              text: `Eres el escáner visual de la tienda "Cute shop". Identifica el producto de la foto comparándolo con este catálogo JSON:\n${JSON.stringify(catalogSummary)}\nResponde en español.`
+            },
+            {
+              inlineData: { mimeType: currentImageMime, data: currentImageBase64 }
+            }
+          ]
+        }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              matchStatus: { type: 'STRING', enum: ['exact', 'similar', 'none'] },
+              matchedProductId: { type: 'STRING', nullable: true },
+              detectedObject: { type: 'STRING' },
+              explanation: { type: 'STRING' }
+            },
+            required: ['matchStatus', 'detectedObject', 'explanation']
+          }
+        }
+      };
+
+      try {
+        const res = await callGemini(payload);
+        const text = res?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!text) throw new Error('Respuesta vacía de Gemini.');
+        renderScanResult(JSON.parse(text));
+      } catch (err) {
+        showToast(`Error al analizar: ${err.message}`, 'error');
+      } finally {
+        loadingCard.classList.add('hidden');
+        searchPriceBtn.disabled = false;
+      }
+    });
+
+    function renderScanResult(data) {
+      const matched = data.matchedProductId
+        ? products.find(p => p.id === data.matchedProductId)
+        : null;
+
+      const refImg = (matched && matched.imageData)
+        ? `<div class="mb-3 rounded-2xl overflow-hidden border border-pink-100 bg-gray-50">
+             <img src="${matched.imageData}" alt="${escapeHtml(matched.name)}" class="w-full h-44 object-cover" />
+           </div>`
+        : '';
+
+      if ((data.matchStatus === 'exact' || data.matchStatus === 'similar') && matched) {
+        const badge = data.matchStatus === 'exact'
+          ? '<span class="text-[11px] font-bold bg-emerald-100 text-emerald-700 px-2.5 py-1 rounded-full">✓ Encontrado</span>'
+          : '<span class="text-[11px] font-bold bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full">≈ Parecido</span>';
+
+        resultCard.innerHTML = `
+          <div class="flex items-center justify-between gap-2 mb-3">
+            ${badge}
+            <span class="text-[11px] font-semibold bg-cute-lavender text-cute-lavenderDark px-2.5 py-1 rounded-full">${escapeHtml(matched.category)}</span>
+          </div>
+          ${refImg}
+          <h3 class="text-lg font-extrabold text-cute-text leading-snug">${escapeHtml(matched.name)}</h3>
+          <div class="my-2.5 py-2.5 px-3.5 rounded-2xl bg-pink-50 border border-pink-100 flex items-baseline justify-between">
+            <span class="text-xs font-bold text-cute-pinkDark uppercase">Precio</span>
+            <span class="text-2xl font-extrabold text-cute-pinkDark">${formatPrice(matched.price)}</span>
+          </div>
+          <p class="text-xs text-cute-muted leading-relaxed">${escapeHtml(data.explanation)}</p>
+        `;
+      } else {
+        resultCard.innerHTML = `
+          <div class="text-center flex flex-col gap-2">
+            <span class="mx-auto text-[11px] font-bold bg-gray-100 text-gray-600 px-3 py-1 rounded-full">No está en el catálogo</span>
+            <h3 class="text-sm font-bold text-cute-text">${escapeHtml(data.detectedObject || 'Producto desconocido')}</h3>
+            <p class="text-xs text-cute-muted">${escapeHtml(data.explanation)}</p>
+            <button type="button" onclick="switchTab('catalog'); openAddModal();" class="mt-1 py-2.5 rounded-xl bg-cute-pinkLight text-cute-pinkDark font-bold text-xs">
+              + Agregar al catálogo
+            </button>
+          </div>
+        `;
+      }
+      resultCard.classList.remove('hidden');
+      resultCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    // =========================================================================
+    // IMPORTADOR DE WHATSAPP (.ZIP Y ARCHIVOS SUELTOS) + CONSOLA EN VIVO
+    // =========================================================================
+    const waZipInput = document.getElementById('waZipInput');
+    const waMultiInput = document.getElementById('waMultiInput');
+    const waConsoleCard = document.getElementById('waConsoleCard');
+    const waConsoleLog = document.getElementById('waConsoleLog');
+    const clearConsoleBtn = document.getElementById('clearConsoleBtn');
+    const waProgressWrapper = document.getElementById('waProgressWrapper');
+    const waProgressLabel = document.getElementById('waProgressLabel');
+    const waProgressPct = document.getElementById('waProgressPct');
+    const waProgressBar = document.getElementById('waProgressBar');
+    const waActionChoices = document.getElementById('waActionChoices');
+    const waActionHint = document.getElementById('waActionHint');
+    const runAiExtractBtn = document.getElementById('runAiExtractBtn');
+    const runLocalExtractBtn = document.getElementById('runLocalExtractBtn');
+
+    function logMsg(text, level = 'info') {
+      waConsoleCard.classList.remove('hidden');
+      const div = document.createElement('div');
+      const time = new Date().toLocaleTimeString('es-MX', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const cls =
+        level === 'error' ? 'text-rose-400 font-bold' :
+        level === 'warn' ? 'text-amber-300 font-semibold' :
+        level === 'success' ? 'text-emerald-400 font-semibold' :
+        'text-slate-200';
+      div.className = cls;
+      div.textContent = `[${time}] ${text}`;
+      waConsoleLog.appendChild(div);
+      waConsoleLog.scrollTop = waConsoleLog.scrollHeight;
+    }
+
+    function setProgress(pct, label) {
+      waProgressWrapper.classList.remove('hidden');
+      const p = Math.max(0, Math.min(100, Math.round(pct)));
+      waProgressBar.style.width = `${p}%`;
+      waProgressPct.textContent = `${p}%`;
+      waProgressLabel.textContent = label;
+    }
+
+    function showExtractionChoices() {
+      waActionChoices.classList.remove('hidden');
+      const hasKey = !!getApiKey();
+      if (hasKey) {
+        waActionHint.textContent = 'Listo para extraer. Elige cómo quieres procesar el chat:';
+        runAiExtractBtn.classList.remove('hidden');
+      } else {
+        waActionHint.textContent = 'No tienes API Key de Gemini configurada. Puedes extraer los productos al instante sin IA (buscando líneas con "$") o agregar tu API Key en el engrane.';
+        runAiExtractBtn.classList.add('hidden');
+      }
+    }
+
+    clearConsoleBtn.addEventListener('click', () => {
+      waConsoleLog.innerHTML = '';
+      waProgressWrapper.classList.add('hidden');
+      waActionChoices.classList.add('hidden');
+      waConsoleCard.classList.add('hidden');
+      pendingImportData = null;
+    });
+
+    // Evento: Subir archivo .ZIP
+    waZipInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      waConsoleLog.innerHTML = '';
+      waActionChoices.classList.add('hidden');
+      waConsoleCard.classList.remove('hidden');
+      setProgress(10, 'Leyendo archivo...');
+      logMsg(`Archivo recibido: ${file.name} (${formatBytes(file.size)})`);
+
+      try {
+        if (typeof JSZip === 'undefined') {
+          throw new Error('JSZip no se pudo cargar. Verifica tu conexión a internet.');
+        }
+
+        logMsg('Descomprimiendo .ZIP con JSZip...');
+        setProgress(30, 'Descomprimiendo...');
+        const zip = await JSZip.loadAsync(file);
+        const entries = Object.values(zip.files).filter(entry => !entry.dir);
+        logMsg(`Archivos dentro del ZIP: ${entries.length}`);
+
+        const txtEntry = entries.find(entry => getBaseName(entry.name).endsWith('.txt'));
+        const imageLookupMap = new Map();
+        entries.forEach(entry => {
+          const base = getBaseName(entry.name);
+          if (/\.(jpe?g|png|webp)$/.test(base)) {
+            imageLookupMap.set(base, () => entry.async('blob'));
+          }
+        });
+
+        logMsg(`Encontrados: ${txtEntry ? 1 : 0} archivo .txt y ${imageLookupMap.size} imágenes.`, txtEntry ? 'success' : 'error');
+
+        if (!txtEntry) {
+          throw new Error('No se encontró ningún archivo .txt dentro del ZIP.');
+        }
+
+        setProgress(60, 'Leyendo chat .txt...');
+        const text = await txtEntry.async('string');
+        const lineCount = text.split(/\r?\n/).filter(l => l.trim()).length;
+        logMsg(`Chat leído correctamente (${lineCount} líneas).`, 'success');
+
+        pendingImportData = { text, imageLookupMap };
+        setProgress(100, 'Archivo listo');
+        showExtractionChoices();
+      } catch (err) {
+        logMsg(`ERROR: ${err.message || err}`, 'error');
+        setProgress(0, 'Error');
+        showToast(`Error al leer ZIP: ${err.message || err}`, 'error');
+      } finally {
+        waZipInput.value = '';
+      }
+    });
+
+    // Evento: Subir archivos sueltos (.txt + fotos)
+    waMultiInput.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
+
+      waConsoleLog.innerHTML = '';
+      waActionChoices.classList.add('hidden');
+      waConsoleCard.classList.remove('hidden');
+      setProgress(15, 'Revisando archivos...');
+      logMsg(`Archivos sueltos recibidos: ${files.length}`);
+
+      try {
+        const txtFile = files.find(f => getBaseName(f.name).endsWith('.txt'));
+        const imageLookupMap = new Map();
+        files.forEach(f => {
+          const base = getBaseName(f.name);
+          if (/\.(jpe?g|png|webp)$/.test(base)) {
+            imageLookupMap.set(base, async () => f);
+          }
+        });
+
+        logMsg(`Encontrados: ${txtFile ? 1 : 0} archivo .txt y ${imageLookupMap.size} imágenes.`, txtFile ? 'success' : 'error');
+        if (!txtFile) {
+          throw new Error('Incluye el archivo .txt del chat en la selección.');
+        }
+
+        setProgress(60, 'Leyendo chat .txt...');
+        const text = await txtFile.text();
+        logMsg(`Chat leído: ${txtFile.name} (${formatBytes(txtFile.size)}).`, 'success');
+
+        pendingImportData = { text, imageLookupMap };
+        setProgress(100, 'Archivos listos');
+        showExtractionChoices();
+      } catch (err) {
+        logMsg(`ERROR: ${err.message || err}`, 'error');
+        setProgress(0, 'Error');
+        showToast(`Error: ${err.message || err}`, 'error');
+      } finally {
+        waMultiInput.value = '';
+      }
+    });
+
+    // Parser local rápido (sin IA): busca líneas con '$' y vincula imágenes
+    runLocalExtractBtn.addEventListener('click', async () => {
+      if (!pendingImportData) return;
+      waActionChoices.classList.add('hidden');
+      runLocalExtractBtn.disabled = true;
+
+      try {
+        const { text, imageLookupMap } = pendingImportData;
+        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        logMsg(`Iniciando extracción rápida sin IA sobre ${lines.length} líneas...`);
+
+        const extracted = [];
+        let lastImgName = null;
+
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          const imgMatch = line.match(/([A-Za-z0-9._-]+\.(?:jpe?g|png|webp))/i);
+          if (imgMatch) lastImgName = getBaseName(imgMatch[1]);
+
+          const priceMatch = line.match(/\$\s*(\d+(?:[.,]\d{1,2})?)/);
+          if (!priceMatch) continue;
+
+          const price = parseFloat(priceMatch[1].replace(',', '.'));
+          if (!Number.isFinite(price) || price <= 0) continue;
+
+          // Limpiar encabezados de fecha/remitente de WhatsApp
+          let clean = line
+            .replace(/^\[?\d{1,2}\/\d{1,2}\/\d{2,4}[,\s]+\d{1,2}:\d{2}(?:\s*[ap]\.?\s*m\.?)?\]?\s*[-–:]?\s*/i, '')
+            .replace(/^[^:]{1,40}:\s*/, '')
+            .replace(/<[^>]+>/g, '')
+            .trim();
+          if (!clean) clean = line;
+
+          const namePart = clean.split(/\$|\n/)[0].replace(/[-–:]+$/, '').trim() || 'Producto Cute shop';
+          const imgKey = imgMatch ? getBaseName(imgMatch[1]) : lastImgName;
+          let imgData = null;
+
+          if (imgKey && imageLookupMap.has(imgKey)) {
+            try {
+              const blob = await imageLookupMap.get(imgKey)();
+              imgData = await compressImageBlob(blob, 450, 0.72);
+            } catch (errImg) {
+              logMsg(`Aviso: No se pudo comprimir ${imgKey}: ${errImg.message}`, 'warn');
+            }
+            lastImgName = null;
+          }
+
+          extracted.push({
+            id: 'loc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+            name: namePart.slice(0, 80),
+            price,
+            category: 'Otros',
+            description: clean.slice(0, 220),
+            imageData: imgData,
+            createdAt: Date.now()
+          });
+
+          if (i % 50 === 0) {
+            setProgress((i / lines.length) * 100, `Extrayendo (${extracted.length} hallados)...`);
+          }
+        }
+
+        if (extracted.length > 0) {
+          await dbPutMany(extracted);
+          products = [...extracted, ...products];
+          updateUI();
+          setProgress(100, `¡Listo! ${extracted.length} productos`);
+          logMsg(`Éxito: Se guardaron ${extracted.length} productos en IndexedDB.`, 'success');
+          showToast(`Se agregaron ${extracted.length} productos.`, 'success');
+        } else {
+          setProgress(100, 'Sin resultados');
+          logMsg('No se encontraron líneas con formato de precio "$".', 'warn');
+          showToast('No se hallaron precios con "$".', 'info');
+        }
+      } catch (err) {
+        logMsg(`ERROR en extracción local: ${err.message || err}`, 'error');
+        showToast(`Error: ${err.message || err}`, 'error');
+      } finally {
+        runLocalExtractBtn.disabled = false;
+        pendingImportData = null;
+      }
+    });
+
+    // Extracción con IA (Gemini) por lotes
+    runAiExtractBtn.addEventListener('click', async () => {
+      if (!pendingImportData) return;
+      if (!getApiKey()) {
+        showToast('Configura tu API Key primero.', 'info');
+        settingsModal.classList.remove('hidden');
+        return;
+      }
+
+      waActionChoices.classList.add('hidden');
+      runAiExtractBtn.disabled = true;
+
+      try {
+        const { text, imageLookupMap } = pendingImportData;
+        const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+        const CHUNK_SIZE = 120;
+        const chunks = [];
+        for (let i = 0; i < lines.length; i += CHUNK_SIZE) {
+          chunks.push(lines.slice(i, i + CHUNK_SIZE).join('\n'));
+        }
+
+        logMsg(`Iniciando extracción con Gemini (${chunks.length} lote(s))...`);
+        const extractedAll = [];
+
+        for (let i = 0; i < chunks.length; i++) {
+          setProgress(((i) / chunks.length) * 100, `Analizando lote ${i + 1}/${chunks.length}...`);
+          const payload = {
+            contents: [{
+              role: 'user',
+              parts: [{
+                text: `Extrae todos los productos con nombre y precio de este chat de WhatsApp de "Cute shop". Si menciona una imagen (ej. IMG-2026...jpg), inclúyela en imageFileName.\n\nCHAT:\n${chunks[i]}`
+              }]
+            }],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: 'ARRAY',
+                items: {
+                  type: 'OBJECT',
+                  properties: {
+                    name: { type: 'STRING' },
+                    price: { type: 'NUMBER' },
+                    category: { type: 'STRING' },
+                    description: { type: 'STRING' },
+                    imageFileName: { type: 'STRING', nullable: true }
+                  },
+                  required: ['name', 'price', 'category', 'description']
+                }
+              }
+            }
+          };
+
+          const res = await callGemini(payload);
+          const raw = res?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!raw) continue;
+          const items = JSON.parse(raw);
+          if (!Array.isArray(items)) continue;
+
+          for (const item of items) {
+            let imgData = null;
+            if (item.imageFileName) {
+              const key = getBaseName(item.imageFileName);
+              if (imageLookupMap.has(key)) {
+                try {
+                  const blob = await imageLookupMap.get(key)();
+                  imgData = await compressImageBlob(blob, 450, 0.72);
+                } catch (e) {}
+              }
+            }
+            const validCats = ['Ropa', 'Bolsas', 'Accesorios', 'Papelería', 'Otros'];
+            extractedAll.push({
+              id: 'ai_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+              name: String(item.name || 'Producto').trim(),
+              price: Number(item.price) || 0,
+              category: validCats.includes(item.category) ? item.category : 'Otros',
+              description: String(item.description || '').trim(),
+              imageData: imgData,
+              createdAt: Date.now()
+            });
+          }
+          logMsg(`Lote ${i + 1}/${chunks.length} procesado (${extractedAll.length} acumulados).`);
+        }
+
+        if (extractedAll.length > 0) {
+          await dbPutMany(extractedAll);
+          products = [...extractedAll, ...products];
+          updateUI();
+          setProgress(100, `¡Listo! ${extractedAll.length} productos`);
+          logMsg(`Éxito: ${extractedAll.length} productos guardados en IndexedDB.`, 'success');
+          showToast(`IA agregó ${extractedAll.length} productos.`, 'success');
+        } else {
+          setProgress(100, 'Sin resultados');
+          logMsg('Gemini no detectó productos con precio en el chat.', 'warn');
+        }
+      } catch (err) {
+        logMsg(`ERROR con Gemini: ${err.message || err}`, 'error');
+        showToast(`Error IA: ${err.message || err}`, 'error');
+      } finally {
+        runAiExtractBtn.disabled = false;
+        pendingImportData = null;
+      }
+    });
+
+    // =========================================================================
+    // CATÁLOGO: RENDER, CRUD, EXPORTAR / IMPORTAR JSON Y VACIAR
+    // =========================================================================
+    const catalogCountBadge = document.getElementById('catalogCountBadge');
+    const catalogSearchInput = document.getElementById('catalogSearchInput');
+    const catalogList = document.getElementById('catalogList');
+
+    function updateUI() {
+      catalogCountBadge.textContent = `${products.length} prod.`;
+      renderCatalog();
+    }
+
+    function renderCatalog() {
+      const q = catalogSearchInput.value.trim().toLowerCase();
+      const filtered = products.filter(p =>
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        (p.description || '').toLowerCase().includes(q)
+      );
+
+      if (filtered.length === 0) {
+        catalogList.innerHTML = `
+          <div class="bg-white rounded-3xl p-6 text-center soft-shadow border border-pink-100">
+            <p class="text-sm font-bold text-cute-text">No hay productos</p>
+            <p class="text-xs text-cute-muted mt-1">Importa tu archivo .ZIP de WhatsApp en el Escáner o agrega productos manualmente.</p>
+          </div>
+        `;
+        return;
+      }
+
+      catalogList.innerHTML = filtered.map(p => `
+        <article class="bg-white rounded-2xl p-3 soft-shadow border border-pink-100 flex flex-col gap-2.5">
+          <div class="flex items-start gap-3">
+            ${p.imageData
+              ? `<img src="${p.imageData}" alt="${escapeHtml(p.name)}" class="w-16 h-16 rounded-xl object-cover shrink-0 border border-pink-100" />`
+              : `<div class="w-16 h-16 rounded-xl bg-pink-50 border border-pink-100 shrink-0 flex items-center justify-center text-pink-300 text-[10px] font-bold">Sin foto</div>`
+            }
+            <div class="min-w-0 flex-1">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <span class="inline-block text-[10px] font-bold bg-cute-lavender text-cute-lavenderDark px-2 py-0.5 rounded-full mb-1">${escapeHtml(p.category)}</span>
+                  <h3 class="text-sm font-bold text-cute-text leading-snug break-words">${escapeHtml(p.name)}</h3>
+                </div>
+                <span class="text-sm font-extrabold text-cute-pinkDark shrink-0">${formatPrice(p.price)}</span>
+              </div>
+              <p class="text-xs text-cute-muted mt-1 break-words line-clamp-2">${escapeHtml(p.description)}</p>
+            </div>
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-2 border-t border-pink-50">
+            <button type="button" onclick="openEditModal('${p.id}')" class="px-3 py-1.5 rounded-xl bg-gray-100 text-gray-700 font-semibold text-xs">
+              Editar
+            </button>
+            <button type="button" onclick="confirmDelete('${p.id}')" class="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-600 font-semibold text-xs">
+              Eliminar
+            </button>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    catalogSearchInput.addEventListener('input', renderCatalog);
+
+    // Exportar JSON
+    document.getElementById('exportJsonBtn').addEventListener('click', () => {
+      if (products.length === 0) {
+        showToast('No hay productos para exportar.', 'info');
+        return;
+      }
+      const blob = new Blob([JSON.stringify(products, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'catalogo_cuteshop.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('Catálogo exportado a JSON.', 'success');
+    });
+
+    // Importar JSON
+    document.getElementById('importJsonInput').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const list = JSON.parse(await file.text());
+        if (!Array.isArray(list)) throw new Error('El JSON debe ser una lista de productos.');
+        const clean = list.map(p => ({
+          id: p.id || ('imp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7)),
+          name: String(p.name || 'Producto').trim(),
+          price: Number(p.price) || 0,
+          category: String(p.category || 'Otros'),
+          description: String(p.description || ''),
+          imageData: p.imageData || null,
+          createdAt: p.createdAt || Date.now()
+        }));
+        await dbPutMany(clean);
+        const map = new Map(products.map(p => [p.id, p]));
+        clean.forEach(p => map.set(p.id, p));
+        products = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        updateUI();
+        showToast(`Se importaron ${clean.length} productos.`, 'success');
+      } catch (err) {
+        showToast(`Error al importar JSON: ${err.message}`, 'error');
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    // Vaciar catálogo
+    document.getElementById('clearCatalogBtn').addEventListener('click', () => {
+      if (products.length === 0) return showToast('El catálogo ya está vacío.', 'info');
+      openConfirm('¿Vaciar catálogo?', 'Se eliminarán todos los productos y fotos guardadas en IndexedDB.', async () => {
+        await dbClear();
+        products = [];
+        updateUI();
+        showToast('Catálogo vaciado.', 'info');
+      });
+    });
+
+    // Modal Agregar / Editar
+    const productModal = document.getElementById('productModal');
+    const productForm = document.getElementById('productForm');
+    const modalTitle = document.getElementById('modalTitle');
+    const productIdInput = document.getElementById('productId');
+    const productNameInput = document.getElementById('productName');
+    const productPriceInput = document.getElementById('productPrice');
+    const productCategoryInput = document.getElementById('productCategory');
+    const productDescriptionInput = document.getElementById('productDescription');
+    const productFormImgInput = document.getElementById('productFormImgInput');
+    const productFormImgPreview = document.getElementById('productFormImgPreview');
+    const productFormImgPlaceholder = document.getElementById('productFormImgPlaceholder');
+    const removeProductImgBtn = document.getElementById('removeProductImgBtn');
+
+    function setFormImage(dataUrl) {
+      formImageData = dataUrl || null;
+      if (formImageData) {
+        productFormImgPreview.src = formImageData;
+        productFormImgPreview.classList.remove('hidden');
+        productFormImgPlaceholder.classList.add('hidden');
+        removeProductImgBtn.classList.remove('hidden');
+      } else {
+        productFormImgPreview.src = '';
+        productFormImgPreview.classList.add('hidden');
+        productFormImgPlaceholder.classList.remove('hidden');
+        removeProductImgBtn.classList.add('hidden');
+      }
+    }
+
+    productFormImgInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        setFormImage(await compressImageBlob(file, 450, 0.72));
+      } catch (err) {
+        showToast('No se pudo cargar la imagen.', 'error');
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    removeProductImgBtn.addEventListener('click', () => setFormImage(null));
+
+    function openAddModal() {
+      modalTitle.textContent = 'Agregar Producto';
+      productForm.reset();
+      productIdInput.value = '';
+      setFormImage(null);
+      productModal.classList.remove('hidden');
+    }
+
+    function openEditModal(id) {
+      const p = products.find(x => x.id === id);
+      if (!p) return;
+      modalTitle.textContent = 'Editar Producto';
+      productIdInput.value = p.id;
+      productNameInput.value = p.name;
+      productPriceInput.value = p.price;
+      productCategoryInput.value = p.category;
+      productDescriptionInput.value = p.description || '';
+      setFormImage(p.imageData || null);
+      productModal.classList.remove('hidden');
+    }
+
+    document.getElementById('openAddModalBtn').addEventListener('click', openAddModal);
+    document.getElementById('closeModalBtn').addEventListener('click', () => productModal.classList.add('hidden'));
+    document.getElementById('cancelModalBtn').addEventListener('click', () => productModal.classList.add('hidden'));
+
+    productForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = productIdInput.value;
+      const data = {
+        name: productNameInput.value.trim(),
+        price: parseFloat(productPriceInput.value) || 0,
+        category: productCategoryInput.value,
+        description: productDescriptionInput.value.trim(),
+        imageData: formImageData
+      };
+      if (id) {
+        const idx = products.findIndex(x => x.id === id);
+        if (idx !== -1) {
+          products[idx] = { ...products[idx], ...data };
+          await dbPut(products[idx]);
+          showToast('Producto actualizado.', 'success');
+        }
+      } else {
+        const item = { id: 'p_' + Date.now(), ...data, createdAt: Date.now() };
+        products.unshift(item);
+        await dbPut(item);
+        showToast('Producto agregado.', 'success');
+      }
+      updateUI();
+      productModal.classList.add('hidden');
+    });
+
+    // Modal de confirmación
+    const confirmModal = document.getElementById('confirmModal');
+    function openConfirm(title, message, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      confirmAction = onConfirm;
+      confirmModal.classList.remove('hidden');
+    }
+    document.getElementById('confirmCancelBtn').addEventListener('click', () => {
+      confirmAction = null;
+      confirmModal.classList.add('hidden');
+    });
+    document.getElementById('confirmOkBtn').addEventListener('click', async () => {
+      confirmModal.classList.add('hidden');
+      if (typeof confirmAction === 'function') await confirmAction();
+      confirmAction = null;
+    });
+
+    function confirmDelete(id) {
+      const p = products.find(x => x.id === id);
+      if (!p) return;
+      openConfirm('¿Eliminar producto?', `Se eliminará "${p.name}" de tu catálogo.`, async () => {
+        await dbDelete(id);
+        products = products.filter(x => x.id !== id);
+        updateUI();
+        showToast('Producto eliminado.', 'info');
+      });
+    }
+
+    // Inicialización
+    (async function init() {
+      try {
+        db = await openDB();
+        products = (await dbGetAll()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      } catch (err) {
+        showToast(`Aviso DB: ${err.message}`, 'error');
+      }
+      updateUI();
+    })();
+  </script>
+</body>
+</html>
